@@ -1027,7 +1027,7 @@
       <button class="icon-btn" id="btn-bg-open-direct">背景</button>
       <button class="icon-btn" id="btn-backup">⋯</button>
     </header>
-    <div class="app-version">v2026-11-18c</div>
+    <div class="app-version">v2026-12-09a</div>
 
     <div class="summary">
       <div class="card"><div class="label">記録回数</div><div class="value" id="sum-visits">0</div></div>
@@ -2451,11 +2451,13 @@
   var EMBRYO_PATTERN_TEXT = {};
   EMBRYO_PATTERN_OPTIONS.forEach(function (o) { if (o.v) EMBRYO_PATTERN_TEXT[o.v] = o.text; });
 
-  // 来店1日分のエントリーから、当選ゲーム数(100G刻み)/当選ポイント(100P刻み)/当選契機(PT・レア役)を集計する
+  // 来店1日分のエントリーから、当選ゲーム数(100G刻み)/当選ポイント(100P刻み)/当選契機(マギアCZ・黒江CZ・PT・レア役)を集計する
   // 結果(BIG/みたま/マギアCZ等)が選ばれている記録のみを対象にする(メモのみの記録は除外)
+  // 当選契機の優先順位: 結果にマギアCZがあれば「マギアCZ」、次に黒江CZがあれば「黒江CZ」、
+  // それ以外は当選契機(PT/小役)の選択に従う(未選択はどれにも含めない)
   function visitTriggerSummary(visit) {
     var gameBinMap = {}, pointBinMap = {};
-    var triggerCounts = { 'PT': 0, 'レア役': 0 };
+    var triggerCounts = { 'マギアCZ': 0, '黒江CZ': 0, 'PT': 0, 'レア役': 0 };
     (visit.entries || []).forEach(function (e) {
       if (!e.results || !e.results.length) return;
       if (typeof e.game === 'number' && e.game >= 0) {
@@ -2466,7 +2468,9 @@
         var pBin = Math.floor(e.point / 100) * 100;
         pointBinMap[pBin] = (pointBinMap[pBin] || 0) + 1;
       }
-      if (e.winTrigger === 'PT') { triggerCounts['PT']++; }
+      if (e.results.indexOf('マギアCZ') !== -1) { triggerCounts['マギアCZ']++; }
+      else if (e.results.indexOf('黒江CZ') !== -1) { triggerCounts['黒江CZ']++; }
+      else if (e.winTrigger === 'PT') { triggerCounts['PT']++; }
       else if (e.winTrigger === '強チェ' || e.winTrigger === 'チャン目') { triggerCounts['レア役']++; }
     });
     function binsToList(map, unit) {
@@ -3145,6 +3149,8 @@
     var triggerItems = [];
     if (summary.triggerCounts['PT']) triggerItems.push({ label: 'PT', count: summary.triggerCounts['PT'] });
     if (summary.triggerCounts['レア役']) triggerItems.push({ label: 'レア役', count: summary.triggerCounts['レア役'] });
+    if (summary.triggerCounts['マギアCZ']) triggerItems.push({ label: 'マギアCZ', count: summary.triggerCounts['マギアCZ'] });
+    if (summary.triggerCounts['黒江CZ']) triggerItems.push({ label: '黒江CZ', count: summary.triggerCounts['黒江CZ'] });
     html += renderRatioGroupHtml('当選契機', triggerItems);
     elTriggerSummaryBody.innerHTML = html || '<div class="suggestion-simple-row"><span>対象の記録がありません</span></div>';
   }
