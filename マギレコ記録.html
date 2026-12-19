@@ -789,6 +789,32 @@
   .summary-pair > .field { flex: 1 1 calc(50% - 4px); min-width: 0; margin-bottom: 0; }
   /* 隣の.fieldにはラベルがあり分だけ高さがずれるため、見えないラベルで同じ分の高さを確保して上端を揃える */
   .summary-pair-spacer-label { display: block; font-size: 12px; margin-bottom: 4px; visibility: hidden; }
+  /* 穢れカウントのセグメント切り替え(①②③…のボタン＋新規追加ボタン) */
+  .kegare-segment-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .kegare-segment-row:empty { display: none; }
+  .kegare-segment-btn {
+    min-width: 32px;
+    height: 32px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .kegare-segment-btn.active { border-color: var(--accent); color: var(--accent); }
+  .kegare-segment-add {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px dashed var(--border);
+    background: transparent;
+    color: var(--sub);
+    font-size: 12px;
+    cursor: pointer;
+  }
   .suggestion-summary-toggle {
     width: 100%;
     display: flex;
@@ -1027,7 +1053,7 @@
       <button class="icon-btn" id="btn-bg-open-direct">背景</button>
       <button class="icon-btn" id="btn-backup">⋯</button>
     </header>
-    <div class="app-version">v2026-12-09a</div>
+    <div class="app-version">v2026-12-19a</div>
 
     <div class="summary">
       <div class="card"><div class="label">記録回数</div><div class="value" id="sum-visits">0</div></div>
@@ -1422,6 +1448,7 @@
         <button type="button" class="suggestion-summary-toggle" id="kegare-toggle">
           <span>穢れカウント</span><span class="chevron">▾</span>
         </button>
+        <div class="kegare-segment-row" id="kegare-segment-row"></div>
         <div class="counters" id="kegare-counters">
           <div class="counter-card">
             <div class="counter-label">穢れ小</div>
@@ -2489,6 +2516,7 @@
     var bigScreen = {}, atScreen = {}, epibo = {}, cards = {}, storyOrder = {}, embryoPattern = {}, univaPlate = {}, mikazuki = {};
     var hikimodoshi = 0, atChokugeki = 0, atContinue40Iroha = 0, atContinue40Koqube = 0;
     var kegareSmall = 0, kegareMid = 0, kegareLarge = 0;
+    var kegareBySegment = {};
     var weeChanceTotal = 0, weeStoryCount = 0, weeSpCount = 0, weeKamihamaCount = 0, weeMagiaBonusCount = 0;
     (visit.entries || []).forEach(function (e) {
       if (e.bigScreen) {
@@ -2559,6 +2587,13 @@
       kegareSmall += e.kegareSmall || 0;
       kegareMid += e.kegareMid || 0;
       kegareLarge += e.kegareLarge || 0;
+      if (e.kegareSmall || e.kegareMid || e.kegareLarge) {
+        var kegareSeg = e.kegareSegment || 1;
+        if (!kegareBySegment[kegareSeg]) kegareBySegment[kegareSeg] = { small: 0, mid: 0, large: 0 };
+        kegareBySegment[kegareSeg].small += e.kegareSmall || 0;
+        kegareBySegment[kegareSeg].mid += e.kegareMid || 0;
+        kegareBySegment[kegareSeg].large += e.kegareLarge || 0;
+      }
       if (e.atContinue40 && e.atContinue40.length) {
         e.atContinue40.forEach(function (item) {
           var v = atContinue40ValueOf(item);
@@ -2600,6 +2635,7 @@
       kegareSmall: kegareSmall,
       kegareMid: kegareMid,
       kegareLarge: kegareLarge,
+      kegareBySegment: kegareBySegment,
       weeChanceTotal: weeChanceTotal,
       weeStoryCount: weeStoryCount,
       weeSpCount: weeSpCount,
@@ -3181,6 +3217,37 @@
   document.getElementById('e-kegare-mid-minus').addEventListener('click', function () { state.kegareMid = Math.max(0, state.kegareMid - 1); renderKegareCounters(); });
   document.getElementById('e-kegare-large-plus').addEventListener('click', function () { state.kegareLarge++; renderKegareCounters(); });
   document.getElementById('e-kegare-large-minus').addEventListener('click', function () { state.kegareLarge = Math.max(0, state.kegareLarge - 1); renderKegareCounters(); });
+
+  // 穢れカウントのセグメント切り替え(来店全体で「今はどのセグメントを数えているか」を保持する)
+  var elKegareSegmentRow = document.getElementById('kegare-segment-row');
+  function kegareSegmentCount(v) { return v.kegareSegmentCount || 1; }
+  function kegareCurrentSegment(v) { return v.kegareCurrentSegment || 1; }
+  function renderKegareSegmentRow() {
+    var v = currentVisit();
+    if (!v) { elKegareSegmentRow.innerHTML = ''; return; }
+    var count = kegareSegmentCount(v);
+    var current = kegareCurrentSegment(v);
+    var html = '';
+    for (var i = 1; i <= count; i++) {
+      html += '<button type="button" class="kegare-segment-btn' + (i === current ? ' active' : '') + '" data-seg="' + i + '">' + i + '</button>';
+    }
+    html += '<button type="button" class="kegare-segment-add" id="kegare-segment-add">＋新規</button>';
+    elKegareSegmentRow.innerHTML = html;
+    elKegareSegmentRow.querySelectorAll('.kegare-segment-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        v.kegareCurrentSegment = Number(btn.dataset.seg);
+        save();
+        renderKegareSegmentRow();
+      });
+    });
+    document.getElementById('kegare-segment-add').addEventListener('click', function () {
+      var newCount = kegareSegmentCount(v) + 1;
+      v.kegareSegmentCount = newCount;
+      v.kegareCurrentSegment = newCount;
+      save();
+      renderKegareSegmentRow();
+    });
+  }
   var elSuggestionSummary = document.getElementById('suggestion-summary');
   var elSuggestionSummaryBody = document.getElementById('suggestion-summary-body');
   var SUGGESTION_SUMMARY_OPEN_KEY = 'magireko.suggestionSummaryOpen';
@@ -3230,7 +3297,16 @@
     });
     html += '<div class="suggestion-simple-row"><span>引戻し／at直撃</span><span>引戻し ' + summary.hikimodoshi + ' 回 ／ at直撃 ' + summary.atChokugeki + ' 回</span></div>';
     html += '<div class="suggestion-simple-row"><span>at継続40ゲーム</span><span>いろは ' + summary.atContinue40Iroha + ' 回 ／ 小きゅうべえ ' + summary.atContinue40Koqube + ' 回</span></div>';
-    html += '<div class="suggestion-simple-row"><span>穢れ</span><span>小 ' + summary.kegareSmall + ' 回 ／ 中 ' + summary.kegareMid + ' 回 ／ 大 ' + summary.kegareLarge + ' 回</span></div>';
+    // 穢れはセグメント切り替えを使っていなければ従来通り1行、使っていればセグメントごとに内訳表示する
+    var kegareSegKeys = Object.keys(summary.kegareBySegment).map(Number).sort(function (a, b) { return a - b; });
+    if (kegareSegKeys.length <= 1) {
+      html += '<div class="suggestion-simple-row"><span>穢れ</span><span>小 ' + summary.kegareSmall + ' 回 ／ 中 ' + summary.kegareMid + ' 回 ／ 大 ' + summary.kegareLarge + ' 回</span></div>';
+    } else {
+      kegareSegKeys.forEach(function (seg) {
+        var k = summary.kegareBySegment[seg];
+        html += '<div class="suggestion-simple-row"><span>穢れ' + seg + '</span><span>小 ' + k.small + ' 回 ／ 中 ' + k.mid + ' 回 ／ 大 ' + k.large + ' 回</span></div>';
+      });
+    }
     html += '<div class="suggestion-wee-total-row">うぃチャンス ' + summary.weeChanceTotal + ' 回 ／ ストーリー ' + summary.weeStoryCount + ' 回 ／ SP ' + summary.weeSpCount + ' 回 ／ 神浜 ' + summary.weeKamihamaCount + ' 回 ／ マギアボーナス ' + summary.weeMagiaBonusCount + ' 回</div>';
     elSuggestionSummaryBody.innerHTML = html;
   }
@@ -5312,6 +5388,7 @@
     renderDoppelChances();
     renderAtScreens();
     renderKegareCounters();
+    renderKegareSegmentRow();
     renderBigHighProbTotal();
     renderMikazukiBonusExtra();
     renderEntrySuika();
@@ -5394,6 +5471,7 @@
     var kegareSmall = state.kegareSmall;
     var kegareMid = state.kegareMid;
     var kegareLarge = state.kegareLarge;
+    var kegareSegment = kegareCurrentSegment(v);
     if (state.editingEntryId) {
       var e = v.entries.find(function (x) { return x.id === state.editingEntryId; });
       e.game = game; e.point = point; e.atStartGame = atStartGame; e.bigHighProbExtra1 = bigHighProbExtra1; e.bigHighProbExtra2 = bigHighProbExtra2; e.magiaCzGame = magiaCzGame; e.startGame = startGame; e.results = results; e.mode = mode; e.atWin = atWin; e.atMemo = atMemo;
@@ -5405,7 +5483,7 @@
       e.storyOrderPattern = storyOrderPattern; e.doppelChances = doppelChances; e.doppelBonusExtra1 = doppelBonusExtra1; e.doppelBonusExtra2 = doppelBonusExtra2; e.cardCounts = cardCounts;
       e.epiboChar = epiboChar; e.epiboKuroeCase = epiboKuroeCase;
       e.winTrigger = state.selectedWinTrigger;
-      e.kegareSmall = kegareSmall; e.kegareMid = kegareMid; e.kegareLarge = kegareLarge;
+      e.kegareSmall = kegareSmall; e.kegareMid = kegareMid; e.kegareLarge = kegareLarge; e.kegareSegment = kegareSegment;
     } else {
       var newEntryId = uid();
       v.entries.push({
@@ -5417,7 +5495,7 @@
         atContinue40: atContinue40,
         storyOrderPattern: storyOrderPattern, doppelChances: doppelChances, doppelBonusExtra1: doppelBonusExtra1, doppelBonusExtra2: doppelBonusExtra2, cardCounts: cardCounts,
         epiboChar: epiboChar, epiboKuroeCase: epiboKuroeCase,
-        kegareSmall: kegareSmall, kegareMid: kegareMid, kegareLarge: kegareLarge,
+        kegareSmall: kegareSmall, kegareMid: kegareMid, kegareLarge: kegareLarge, kegareSegment: kegareSegment,
         winTrigger: state.selectedWinTrigger
       });
       setDetailsClosed(newEntryId, detailsCollapsed);
